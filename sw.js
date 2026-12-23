@@ -23,21 +23,30 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Copy the response before the browser starts reading it: a used body can't be cloned
+function store(e, r) {
+  const copy = r.clone();
+  e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {}));
+}
+
 // Network-first for index.html (always get fresh map data), cache-first for assets
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
+  // Map tiles are not stored: they would fill the cache without limit
+  const canStore = e.request.method === 'GET' &&
+    (url.origin === self.location.origin || url.hostname === 'unpkg.com');
   const isPage = url.pathname.endsWith('/') || url.pathname.endsWith('.html');
 
   if (isPage) {
     e.respondWith(
       fetch(e.request)
-        .then(r => { caches.open(CACHE).then(c => c.put(e.request, r.clone())); return r; })
+        .then(r => { if (canStore && r.ok) store(e, r); return r; })
         .catch(() => caches.match(e.request))
     );
   } else {
     e.respondWith(
       caches.match(e.request).then(r => r || fetch(e.request).then(r2 => {
-        caches.open(CACHE).then(c => c.put(e.request, r2.clone()));
+        if (canStore && (r2.ok || r2.type === 'opaque')) store(e, r2);
         return r2;
       }))
     );
