@@ -4,6 +4,14 @@ on:
   schedule:
     - cron: '0 1 * * *'   # Every day 01:00 UTC = 09:00 HKT
   workflow_dispatch:
+  push:                   # Publish hand-made changes straight away
+    branches: [main]
+    paths:
+      - hk_weekend_map.py
+      - sw.js
+      - manifest.json
+      - 'icon-*.png'
+      - .github/workflows/update_map.yml
 
 permissions:
   contents: write
@@ -19,11 +27,13 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
 
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
+        with:
+          ref: main   # A re-run must start from the latest commit, not the original one
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v6
@@ -66,7 +76,8 @@ jobs:
           git add index.html geocode_cache.json
           git diff --staged --quiet \
             || git commit -m "chore: refresh weekend map $(date -u '+%Y-%m-%d')"
-          git push
+          git pull --rebase origin main
+          git push origin HEAD:main
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
@@ -78,4 +89,15 @@ jobs:
 
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      # GitHub sometimes hasn't listed the new artifact yet, so try once more
+      - name: Wait before retrying deploy
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+
+      - name: Retry deploy to GitHub Pages
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
