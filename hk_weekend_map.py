@@ -1104,7 +1104,10 @@ def make_html(venues, sat_label, sun_label, updated_label=""):  # noqa: C901
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
   <style>
     *{{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}}
@@ -1481,14 +1484,29 @@ const map = L.map('map', {{
   maxBounds:            HK_BOUNDS,
   maxBoundsViscosity:   0.9,
   minZoom:              10,
+  maxZoom:              19,
 }}).setView(HK_CENTER, HK_ZOOM);
 
-// CartoDB Positron — clean, no terrain labels or contour lines
-L.tileLayer('https://{{s}}.basemaps.cartocdn.com/light_all/{{z}}/{{x}}/{{y}}{{r}}.png', {{
-  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
-  subdomains: 'abcd',
-  maxZoom: 19,
-}}).addTo(map);
+// OpenFreeMap Positron — clean grey map, free and without an API key.
+// It needs WebGL, so fall back to plain OpenStreetMap where that is missing.
+const glOk = (() => {{
+  try {{
+    const c = document.createElement('canvas');
+    return !!(L.maplibreGL && (c.getContext('webgl2') || c.getContext('webgl')));
+  }} catch (e) {{ return false; }}
+}})();
+if (glOk) {{
+  L.maplibreGL({{ style: 'https://tiles.openfreemap.org/styles/positron' }}).addTo(map);
+  map.attributionControl.addAttribution(
+    '<a href="https://openfreemap.org">OpenFreeMap</a> ' +
+    '© <a href="https://www.openmaptiles.org/">OpenMapTiles</a> ' +
+    'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+}} else {{
+  L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 19,
+  }}).addTo(map);
+}}
 
 // Sync map top with header height (handles wrapping on narrow screens)
 function syncMapTop() {{
